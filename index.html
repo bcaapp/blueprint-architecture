@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLUEPRINT ArchiMate explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clear, technical, patient — a modeller explaining a drawing to partners.
+   IDEA: an architect's drawing sheet with a title block, beside Archi's properties panel.
+   PICTURE: the rev2 view itself, redrawn live and clickable, filling the first screen.
+   COLOUR and TYPE: ArchiMate's own layer colours (yellow business, cyan application, green technology, lilac motivation) on a white sheet, ink-blue accent; IBM Plex Sans + Condensed.
+   LAYOUT: title block band, then diagram + inspector, then primer, element types, relationships, review notes. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#11151a);--sheet:light-dark(#ffffff,#161b21);--ink:light-dark(#16191d,#e8ebef);--mute:light-dark(#555d66,#9aa4ae);--rule:light-dark(#d6dbe0,#2c343d);
+--acc:light-dark(#2340c8,#8ea2ff);--accbg:light-dark(#eef1ff,#1c2340);
+--bus:light-dark(#ffffb5,#4a4824);--app:light-dark(#b5ffff,#1d4a4d);--tec:light-dark(#c9e7b7,#2c4a2a);--mot:light-dark(#ccccff,#36345e);
+--gPink:light-dark(#fde9fb,#2a1f2a);--gPinkT:light-dark(#e6d2e4,#3a2c3a);--gCyan:light-dark(#e8fdff,#17282b);--gCyanT:light-dark(#d2e4e5,#24393c);--gPeach:light-dark(#fdeee8,#2c221e);--gPeachT:light-dark(#e8d8d1,#3c302a);
+--edge:light-dark(#2a2f35,#b9c1ca)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,52px) max(4vw,16px)}
+.wrap{max-width:1640px;margin:0 auto}
+h1,h2,h3{line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,3.6vw,46px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:clamp(24px,2.4vw,32px);font-weight:600;margin-bottom:10px}
+h3{font-size:18px;font-weight:600}
+p{margin:.4em 0 .9em;max-width:70ch}
+.mute{color:var(--mute)}
+small,.small{font-size:13.5px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+pre,.scroll{overflow-x:auto}
+
+/* title block */
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px 40px;align-items:end;border-bottom:2px solid var(--ink);padding-bottom:20px}
+.head p{font-size:17px;margin-bottom:0}
+.tblock{display:grid;grid-template-columns:auto auto;border:1.5px solid var(--ink);font-size:14px}
+.tblock div{padding:6px 12px;border-bottom:1px solid var(--rule)}
+.tblock div:nth-child(odd){color:var(--mute);border-right:1px solid var(--rule)}
+.tblock div:nth-last-child(-n+2){border-bottom:0}
+
+/* toolbar */
+.bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:18px 0 12px}
+.search{flex:1 1 220px;max-width:340px;position:relative}
+.search input{width:100%;height:44px;padding:0 12px 0 36px;border:1.5px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
+.search svg{position:absolute;left:11px;top:13px;width:18px;height:18px;stroke:var(--mute);fill:none;stroke-width:2}
+.chip{height:44px;padding:0 14px 0 10px;border:1.5px solid var(--rule);border-radius:22px;background:var(--sheet);display:inline-flex;align-items:center;gap:8px;font-size:15px}
+.chip i{width:16px;height:16px;border-radius:4px;border:1px solid var(--edge);display:inline-block}
+.chip[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.btn{height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--rule)}
+.zoom{display:inline-flex;gap:4px;margin-left:auto}
+.zoom button{width:44px;height:44px;border:1.5px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:18px}
+.zoom button.fit{width:auto;padding:0 12px;font-size:14px}
+
+/* main */
+.main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+.canvas{border:1.5px solid var(--rule);border-radius:10px;background:var(--sheet);overflow:auto;max-height:82vh}
+#dg{display:block;width:100%;min-width:1000px;height:auto;user-select:none}
+#dg text{font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;fill:var(--ink);pointer-events:none}
+.el{cursor:pointer;transition:opacity .2s}
+.el .sh{stroke:var(--edge);stroke-width:1.1}
+.el.bus .sh{fill:var(--bus)}.el.app .sh{fill:var(--app)}.el.tec .sh{fill:var(--tec)}.el.mot .sh{fill:var(--mot)}
+.el use{color:var(--ink)}
+.el:hover .sh,.el:focus .sh{stroke:var(--acc);stroke-width:2.2}
+.el:focus{outline:none}
+.el.sel .sh{stroke:var(--acc);stroke-width:3.2}
+.grp .gb{stroke:light-dark(#b9a7b8,#4b3f4b);stroke-width:1.1}
+.grp.pink .gb{fill:var(--gPink)}.grp.pink .gt{fill:var(--gPinkT)}
+.grp.cyan .gb{fill:var(--gCyan)}.grp.cyan .gt{fill:var(--gCyanT)}
+.grp.peach .gb{fill:var(--gPeach)}.grp.peach .gt{fill:var(--gPeachT)}
+.grp .gt{stroke:light-dark(#b9a7b8,#4b3f4b);stroke-width:1.1;cursor:pointer}
+.grp .gt:hover{stroke:var(--acc);stroke-width:2}
+.grp.sel .gb{stroke:var(--acc);stroke-width:3}
+.ed line,.ed polyline{stroke:var(--edge);stroke-width:1.2;fill:none}
+.ed .hit{stroke:transparent;stroke-width:12;cursor:pointer}
+.ed .dia{fill:var(--sheet);stroke:var(--edge);stroke-width:1.2}
+.ed.on line:not(.hit){stroke:var(--acc);stroke-width:2.6}.ed.on .dia{stroke:var(--acc);stroke-width:2}
+#dg.focus .el:not(.on),#dg.focus .ed:not(.on){opacity:.22}
+#dg .dim{opacity:.12!important}
+#dg .el.hit .sh{stroke:var(--acc);stroke-width:2.6}
+@media (prefers-reduced-motion:no-preference){.el.sel .sh{animation:pulse 1.4s ease-out 1}@keyframes pulse{0%{stroke-width:8}100%{stroke-width:3.2}}}
+
+/* inspector */
+.insp{position:sticky;top:12px;border:1.5px solid var(--ink);border-radius:10px;background:var(--sheet);max-height:82vh;overflow:auto}
+.insp .ih{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--rule);font-weight:600;font-size:14px;color:var(--mute)}
+.insp .ih button{display:none}
+.insp .ib{padding:16px 18px 20px}
+.insp h3{font-size:22px;margin:6px 0 10px}
+.tag{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;padding:3px 10px 3px 6px;border-radius:14px;border:1px solid var(--edge)}
+.tag svg{width:16px;height:16px;color:var(--ink)}
+.tag.bus{background:var(--bus)}.tag.app{background:var(--app)}.tag.tec{background:var(--tec)}.tag.mot{background:var(--mot)}.tag.grpg{background:var(--gPink)}
+.kv{font-size:14px;color:var(--mute);margin:10px 0 2px}
+.insp p{font-size:15.5px}
+.def{border-left:3px solid var(--rule);padding:2px 0 2px 12px;font-size:14.5px;color:var(--mute)}
+.links{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.links button{min-height:36px;padding:4px 10px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);font-size:14px;text-align:left}
+.links button:hover{border-color:var(--acc);color:var(--acc)}
+.links em{font-style:normal;color:var(--mute);font-size:12.5px;margin-right:4px}
+.tourNav{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.step{font-size:13.5px;color:var(--acc);font-weight:600}
+.legend{display:grid;gap:6px;margin:10px 0 14px;font-size:14px}
+.legend span{display:flex;gap:8px;align-items:center}.legend i{width:18px;height:14px;border:1px solid var(--edge);border-radius:3px}
+
+/* lower sections */
+.sec{border-top:1px solid var(--rule)}
+.lead{font-size:17px}
+.fw{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr)) minmax(0,.9fr);gap:4px;margin-top:18px;font-size:14px}
+.fw .hd{font-weight:600;padding:6px 8px;color:var(--mute)}
+.fw .ly{font-weight:600;padding:10px 8px;display:flex;align-items:center}
+.cell{border-radius:6px;padding:8px 10px;min-height:56px;border:1px solid transparent;background:light-dark(#f3f5f7,#1b2128);color:var(--mute)}
+.cell.used{color:var(--ink);border-color:var(--edge);cursor:pointer}
+.cell.used:hover{outline:2px solid var(--acc)}
+.cell b{display:block;font-weight:600;font-size:13.5px}
+.cell.bus.used{background:var(--bus)}.cell.app.used{background:var(--app)}.cell.tec.used{background:var(--tec)}.cell.mot.used{background:var(--mot)}
+.motcol{grid-row:span 5}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px}
+th,td{text-align:left;vertical-align:top;padding:10px 10px;border-bottom:1px solid var(--rule)}
+th{font-size:13.5px;color:var(--mute);font-weight:600}
+td.ic svg{width:26px;height:26px;color:var(--ink)}
+td .nm{display:flex;flex-wrap:wrap;gap:4px}
+td .nm button{font-size:13px;padding:3px 8px;border-radius:5px;border:1px solid var(--rule);background:var(--bg);min-height:30px}
+td .nm button:hover{border-color:var(--acc)}
+.rels{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:16px}
+.rel{border:1px solid var(--rule);border-radius:8px;padding:12px 14px;font-size:14.5px}
+.rel svg{width:92px;height:22px;display:block;margin-bottom:6px;color:var(--ink)}
+.rel.used{border:1.5px solid var(--ink)}
+.rel h3{font-size:16px;margin-bottom:4px}
+.notes{counter-reset:n;display:grid;gap:12px;margin-top:14px;padding:0;list-style:none}
+.notes li{border-left:3px solid var(--acc);padding:4px 0 4px 14px;max-width:90ch}
+.notes b{display:block}
+footer{font-size:13.5px;color:var(--mute)}
+
+@media(max-width:1180px){
+ .main{grid-template-columns:minmax(0,1fr)}
+ .insp{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:20;max-height:56vh;border-radius:14px 14px 0 0;border-width:1.5px 0 0;transform:translateY(calc(100% - 56px));transition:transform .25s;box-shadow:0 -8px 30px rgba(0,0,0,.18)}
+ .insp.open{transform:none}
+ .insp .ih{position:sticky;top:0;background:var(--sheet);height:56px;color:var(--ink)}
+ .insp .ih button{display:block;margin-left:auto;height:40px;padding:0 12px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);font-size:14px}
+ body{padding-bottom:64px}
+ .canvas{max-height:none}
+}
+@media(max-width:760px){.fw{grid-template-columns:96px repeat(3,minmax(0,1fr));font-size:12.5px}.fw .motc,.fw .motcol{display:none}.head{grid-template-columns:minmax(0,1fr)}.zoom{margin-left:0}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="i-AS" viewBox="0 0 16 16"><rect x="1" y="4.5" width="14" height="7" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-AF" viewBox="0 0 16 16"><path d="M2.5 14.5V6L8 1.8 13.5 6v8.5L8 10.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-AI" viewBox="0 0 16 16"><path d="M7 2A6 6 0 0 0 7 14ZM9 2A6 6 0 0 1 9 14Z" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-AIF" viewBox="0 0 16 16"><path d="M1 8h6" stroke="currentColor" stroke-width="1.3"/><circle cx="11" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-DO" viewBox="0 0 16 16"><rect x="1" y="3" width="14" height="10" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1 6.2h14" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-BA" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="3.4" r="2.4"/><path d="M8 5.8v5.2M4 8h8M4.5 15 8 11l3.5 4"/></g></symbol>
+  <symbol id="i-SH" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4.5 4h7a3 4 0 0 1 0 8h-7a3 4 0 0 1 0-8Z"/><ellipse cx="11.5" cy="8" rx="3" ry="4"/></g></symbol>
+  <symbol id="i-RQ" viewBox="0 0 16 16"><path d="M4.5 3.5h11l-4 9H.5Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-GL" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="3.6"/></g><circle cx="8" cy="8" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="i-PR" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1" y="3" width="14" height="10"/><path d="M1 6.2h6.5V3"/></g></symbol>
+  <symbol id="i-DV" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="3" y="1.8" width="10" height="8" rx="1.2"/><path d="M3 9.8 1 14.2h14l-2-4.4"/></g></symbol>
+  <symbol id="i-DN" viewBox="0 0 16 16"><path d="M3.5 6.5h9M3.5 9.5h9M4.5 3.5 1 8l3.5 4.5M11.5 3.5 15 8l-3.5 4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-EQ" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="7" cy="9" r="3.6"/><circle cx="7" cy="9" r="1.3"/><path d="M7 3.6v1.8M7 12.6v1.8M1.6 9h1.8M10.6 9h1.8M3.2 5.2l1.2 1.2M9.6 11.6l1.2 1.2M3.2 12.8l1.2-1.2M9.6 6.4l1.2-1.2"/><circle cx="12.6" cy="3.4" r="1.9"/></g></symbol>
+  <symbol id="i-FC" viewBox="0 0 16 16"><path d="M1 14.5V1.5h2.4v7.6L7 6.4v2.7l3.6-2.7v2.7l3.9-2.7v8.1Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-GRP" viewBox="0 0 16 16"><path d="M1 3h7v2.5h7V14H1Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.4"/></symbol>
+ </defs>
+</svg>
+
+<header class="band" style="padding-bottom:0">
+ <div class="wrap">
+  <div class="head">
+   <div>
+    <h1>BLUEPRINT platform architecture</h1>
+    <p class="mute">The rev2 ArchiMate 3.2 view, explained for project partners. Click any box, group or line to see what the notation means and what that part does in BLUEPRINT.</p>
+   </div>
+   <div class="tblock" aria-label="Model details">
+    <div>Model</div><div>BLUEPRINT_rev2_final</div>
+    <div>Language</div><div>ArchiMate 3.2</div>
+    <div>Contents</div><div id="tbCount">—</div>
+   </div>
+  </div>
+ </div>
+</header>
+
+<main class="band" style="padding-top:0">
+ <div class="wrap">
+  <div class="bar" role="toolbar" aria-label="Diagram controls">
+   <label class="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input id="q" type="search" placeholder="Find an element, e.g. CityGML" aria-label="Find an element"></label>
+   <span id="chips"></span>
+   <button class="btn" id="tourBtn" type="button">Take the guided tour</button>
+   <span class="zoom"><button type="button" id="zOut" aria-label="Zoom out">−</button><button type="button" class="fit" id="zFit">Fit</button><button type="button" id="zIn" aria-label="Zoom in">+</button></span>
+  </div>
+
+  <div class="main">
+   <div class="canvas" id="canvas">
+    <svg id="dg" viewBox="0 0 1400 860" role="img" aria-label="BLUEPRINT ArchiMate diagram">
+     <rect id="bgHit" x="0" y="0" width="1400" height="860" fill="transparent"/>
+     <g id="gGroups"></g><g id="gEdges"></g><g id="gEls"></g>
+    </svg>
+   </div>
+   <aside class="insp" id="insp" aria-live="polite">
+    <div class="ih"><span id="ihTitle">Inspector</span><button type="button" id="sheetBtn">Show</button></div>
+    <div class="ib" id="ib"></div>
+   </aside>
+  </div>
+ </div>
+</main>
+
+<section class="band sec" id="primer">
+ <div class="wrap">
+  <h2>How ArchiMate organises an architecture</h2>
+  <p class="lead">ArchiMate is The Open Group's standard language for describing enterprise architecture. Every element sits in a <b>layer</b> (what part of the enterprise it describes) and an <b>aspect</b> (whether it acts, behaves or is acted upon). Motivation elements sit beside the layers and explain <i>why</i>. The colour of a box tells you its layer; the small icon in its corner tells you its exact type.</p>
+  <p class="mute small">Coloured cells are the element types BLUEPRINT rev2 uses. Click one to highlight those elements in the diagram.</p>
+  <div class="fw" id="fw"></div>
+  <p class="small mute" style="margin-top:14px">Important: the six coloured frames in the BLUEPRINT diagram (“Data Management Layer”, “Asset layer”…) are the project's own <b>Groupings</b>, not ArchiMate layers. That is why one frame can hold elements of several colours — for example the Pilot Operators frame mixes yellow Business Actors with lilac Stakeholders.</p>
+ </div>
+</section>
+
+<section class="band sec" id="types">
+ <div class="wrap">
+  <h2>The element types in this view</h2>
+  <p>Fifteen element types appear in rev2. Each row gives the ArchiMate meaning and the BLUEPRINT elements that use it.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Icon</th><th>Element type</th><th>Layer · aspect</th><th>What it means in ArchiMate</th><th>In BLUEPRINT</th></tr></thead><tbody id="typeRows"></tbody></table></div>
+ </div>
+</section>
+
+<section class="band sec" id="relations">
+ <div class="wrap">
+  <h2>Relationships: what the lines say</h2>
+  <p>Rev2 uses two of ArchiMate's eleven relationships. The others are listed so partners can see what richer links are available when the model is refined.</p>
+  <div class="rels" id="rels"></div>
+ </div>
+</section>
+
+<section class="band sec" id="review">
+ <div class="wrap">
+  <h2>Suggestions for rev3</h2>
+  <p>Points noticed while redrawing rev2. None changes the intent of the architecture; they would make the model say more precisely what it means.</p>
+  <ol class="notes" id="notes"></ol>
+ </div>
+</section>
+
+<footer class="band sec">
+ <div class="wrap">
+  <p>Redrawn from <b>BLUEPRINT_rev2_final.svg</b> (exported from Archi). Element names, types, positions and relationships follow that file; labels keep its original spelling. The “Role in BLUEPRINT” texts are drafted from the diagram and the public project summary (participatory urban renovation with building-, neighbourhood- and district-scale digital twins) and should be confirmed by the responsible partners. ArchiMate® is a registered trademark of The Open Group; definitions here are paraphrased from the ArchiMate 3.2 Specification.</p>
+ </div>
+</footer>
+
+<script>
+{
+const TYPES={
+ PR:{n:'Product',L:'bus',ly:'Business',asp:'Composite element',d:'A coherent bundle of services and/or passive elements offered to customers as a whole, usually with an agreement on how it is used.'},
+ BA:{n:'Business Actor',L:'bus',ly:'Business',asp:'Active structure',d:'A business entity able to perform behaviour: a person, an organisation or an organisational unit.'},
+ AS:{n:'Application Service',L:'app',ly:'Application',asp:'Behaviour (external)',d:'Application behaviour that is explicitly exposed to its environment — what the software offers, regardless of how it is implemented.'},
+ AF:{n:'Application Function',L:'app',ly:'Application',asp:'Behaviour (internal)',d:'Automated behaviour that an application component performs, grouped by required skills, resources or data rather than by sequence.'},
+ AI:{n:'Application Interaction',L:'app',ly:'Application',asp:'Behaviour (collective)',d:'A unit of collective application behaviour carried out by two or more application components working together.'},
+ AIF:{n:'Application Interface',L:'app',ly:'Application',asp:'Active structure (external)',d:'A point of access where application services are made available to a user, another component or a node — for example a GUI or an API.'},
+ DO:{n:'Data Object',L:'app',ly:'Application',asp:'Passive structure',d:'Data structured for automated processing. Data objects are read and written by behaviour; they do not act themselves.'},
+ DV:{n:'Device',L:'tec',ly:'Technology',asp:'Active structure',d:'A physical IT resource on which software and data can be stored or run — servers, phones, sensors, gateways.'},
+ DN:{n:'Distribution Network',L:'tec',ly:'Physical',asp:'Active structure',d:'A physical network used to transport materials or energy, such as a district heating grid or a power line.'},
+ EQ:{n:'Equipment',L:'tec',ly:'Physical',asp:'Active structure',d:'One or more physical machines, tools or instruments that can create, use, store, move or transform materials.'},
+ FC:{n:'Facility',L:'tec',ly:'Physical',asp:'Active structure',d:'A physical structure or environment, such as a building, a plant or a district, that houses or hosts equipment and activity.'},
+ SH:{n:'Stakeholder',L:'mot',ly:'Motivation',asp:'Motivation',d:'The role of a person, team or organisation with interests in, or concerns about, the effects of the architecture.'},
+ RQ:{n:'Requirement',L:'mot',ly:'Motivation',asp:'Motivation',d:'A statement of need that a system described by the architecture must satisfy.'},
+ GL:{n:'Goal',L:'mot',ly:'Motivation',asp:'Motivation',d:'A high-level statement of intent or a desired end state that an organisation or its stakeholders want to reach.'},
+ GRP:{n:'Grouping',L:'grpg',ly:'Other (composite)',asp:'Composite element',d:'Collects any set of concepts that belong together for some reason. It does not add behaviour of its own; here it is used for the project\'s architectural tiers.'}
+};
+const LAYERS=[['bus','Business','--bus'],['app','Application','--app'],['tec','Technology & physical','--tec'],['mot','Motivation','--mot']];
+
+const G=[
+ {id:'dml',n:'Data Management Layer',x:10,y:10,w:695,h:275,c:'pink',tw:347,p:'The platform back-end. Each row pairs one Application Service (left column, rounded box with a pill icon) with the Application Functions that carry it out: management, security, storage and collection of data.'},
+ {id:'data',n:'Data Layer',x:142,y:312,w:312,h:298,c:'pink',tw:156,p:'The information the platform works on. Every box is a Data Object — passive content that services read and write. Formats range from open standards (CityGML, IFC, Shapefile) to whatever pilots already hold.'},
+ {id:'op',n:'Operation Layer',x:753,y:214,w:636,h:215,c:'pink',tw:318,p:'The analytical capabilities partners and citizens use to design renovation. Data Analytics is the whole; the hollow diamonds show the other five tools are aggregated into it.'},
+ {id:'pres',n:'Presentation Layer',x:910,y:455,w:479,h:155,c:'cyan',tw:240,p:'What users touch: one user-specific dashboard (an Application Interface) that opens four interaction modes, and the KPI goals it reports against.'},
+ {id:'asset',n:'Asset layer',x:34,y:634,w:576,h:215,c:'peach',tw:288,p:'The physical built environment being renovated, at three scales — building, neighbourhood, district — matching BLUEPRINT\'s building, neighbourhood and district digital twins. Networks on the left, facilities in the middle, mobility and sensing on the right.'},
+ {id:'pilot',n:'Pilot Operators',x:718,y:648,w:671,h:201,c:'cyan',tw:335,p:'The people and organisations in the pilot sites. Yellow Business Actors take part and act; lilac Stakeholders are those whose interests the architecture must respect; the Requirement captures what they ask of the platform.'}
+];
+
+const E=[
+ ['plat','BLUEPRINT|Platform','PR',514,467,131,47,'',"The integrated BLUEPRINT digital ecosystem, offered to pilots as one product. It bundles the data, data-management, operation and presentation capabilities, and every group in the view connects through it."],
+ ['ms','Management|Services','AS',22,47,130,46,'dml',"Umbrella service that runs the platform back-end: orchestrating services, raising notifications, enforcing privacy rules and keeping metadata."],
+ ['so','Service|Orchestration','AF',166,49,119,41,'dml',"Coordinates the order in which platform services and tools are called, so one request from the dashboard can, for example, fetch data and then launch a simulation."],
+ ['na','Notification &|alarming','AF',298,49,119,41,'dml',"Alerts users and operators to events such as new data, failed jobs or sensor readings crossing a threshold."],
+ ['pc','Privacy control','AF',430,49,119,41,'dml',"Applies privacy rules — consent, purpose limitation, retention — to data flowing through the platform, especially citizen and survey data."],
+ ['mm','Metadata|management','AF',562,49,119,41,'dml',"Describes every dataset (source, owner, format, licence, last update) so partners can find data and judge whether to trust it."],
+ ['ds','Data Security|Service','AS',22,107,130,46,'dml',"Service bundle that keeps data confidential and access-controlled across pilots and partners."],
+ ['ed','Encrypt /|Decrypt','AF',166,110,119,41,'dml',"Encrypts data at rest and in transit, and decrypts it for authorised use."],
+ ['ac','Access Control','AF',298,110,119,41,'dml',"Decides which users or roles may read or change which data and tools — for example a data owner limiting a dataset to one pilot."],
+ ['au','Authentication|service','AF',430,110,119,41,'dml',"Verifies the identity of people and systems before they use the platform."],
+ ['an','Anonymizer','AF',562,110,119,41,'dml',"Removes or masks personal identifiers so survey, sensor or usage data can be analysed and shared without exposing individuals."],
+ ['st','Data Storage|Service','AS',22,167,130,46,'dml',"Service that keeps platform data persistently and makes it retrievable."],
+ ['db','Database|service','AF',166,173,119,35,'dml',"Stores the platform's structured and unstructured data — models, time series and files — behind the storage service."],
+ ['cb','Context Broker','AF',298,173,119,35,'dml',"Holds the current state of real-world things (such as a building's live energy use) and passes updates between data sources and tools. It is also linked to Data Collection, since collected data feeds the context."],
+ ['dc','Data Collection|Service','AS',22,227,130,46,'dml',"Service that brings data into the platform from pilots, sensors, files and third parties."],
+ ['ps','Publish /|Subscribe','AF',166,233,119,35,'dml',"Lets sources publish data streams (for example meter readings) and tools subscribe to them, so producers and consumers stay decoupled."],
+ ['crud','CRUD','AF',298,233,119,35,'dml',"Create, read, update and delete operations on platform data, used by tools and the dashboard."],
+ ['mon','Monitoring|service','AF',430,233,119,35,'dml',"Watches the health of data feeds and services and flags gaps or failures."],
+ ['gml','CityGML','DO',166,346,119,36,'data',"3D city model in the OGC CityGML standard — buildings and terrain at neighbourhood and district scale; a base for the larger-scale digital twins."],
+ ['pol','Policy Data file','DO',310,346,119,36,'data',"Planning rules, regulations and policy documents that renovation scenarios are checked against."],
+ ['sen','Sensor Data|file','DO',166,394,119,36,'data',"Measurements from facility sensors and meters (energy, indoor climate, occupancy, mobility counts). Linked to the Building IFC file so readings can be located on the building model."],
+ ['ifc','Building IFC|file','DO',310,394,119,36,'data',"Building Information Model in the open IFC format: the geometry and components behind the building-scale digital twin."],
+ ['gis','GIS Shapefile','DO',166,442,119,36,'data',"Geospatial vector data — plots, streets, networks, land use — for spatial analysis and maps."],
+ ['ext','External & Third|party data','DO',310,442,125,36,'data',"Open and third-party datasets (weather, census, grid, mobility) that enrich pilot data."],
+ ['raw','Pilot specific raw|files - CSV, TSV,|JSON , XML, PDF,|DWG, JPEG, BIM|editing file, TXT,|Docx, XLSX','DO',166,490,132,96,'data',"Whatever the pilots already hold, in mixed formats. It has to be ingested and harmonised before tools can use it."],
+ ['srv','Survey Data|file','DO',310,490,119,36,'data',"Responses from citizen and stakeholder surveys — a key input to participatory design."],
+ ['sim','Simulation Tools','AS',777,262,155,54,'op',"Simulates energy performance, carbon impact and other effects of renovation scenarios at building, neighbourhood and district scale."],
+ ['da','Data Analytics','AS',1040,262,119,54,'op',"The central analytics service. The diagram shows it aggregating the five other operation tools: together they form one analytics capability."],
+ ['mod','Modelling Tools','AS',1220,262,155,54,'op',"Creates and edits the 3D, energy and urban models that simulations and visualisations rely on."],
+ ['fb','Feedback|Mechanisms','AS',777,328,155,54,'op',"Collects comments, votes and suggestions from citizens and stakeholders on proposals, so they can shape the design."],
+ ['eng','Engagement &|Gamification Tools','AS',1040,358,155,54,'op',"Encourages participation — especially from groups who rarely take part — through playful tasks, challenges and rewards."],
+ ['lp','Legal & Policy|Assessment','AS',1220,358,155,54,'op',"Checks scenarios against regulation, planning policy and funding rules."],
+ ['kpi','KPI Goals','GL',946,490,119,54,'pres',"The project's measurable targets (for example energy saved, emissions avoided, breadth of participation) that the dashboard reports against."],
+ ['dash','BLUEPRINT|User-specific|Dashboard','AIF',1089,490,119,54,'pres',"The single entry point users see. “User-specific” means each kind of user — planner, resident, authority — gets views suited to their role. All four interaction modes open from here."],
+ ['imm','Immersive|Modeller','AI',1246,499,119,36,'pres',"Immersive 3D, VR or AR exploration of proposals, so non-experts can experience a renovation before it is built."],
+ ['scen','Scenario|Modeller','AI',946,562,119,36,'pres',"Builds and compares alternative renovation scenarios — “what if we insulate these blocks and add a mobility hub?”"],
+ ['dms','Decision-making|support','AI',1077,562,144,36,'pres',"Brings results, KPIs and feedback together to help authorities and planners choose between options."],
+ ['int','Interactive|Modeller','AI',1246,562,119,36,'pres',"Lets users manipulate models directly — move, change, annotate — in collaborative design sessions."],
+ ['dn','District Network','DN',46,670,132,36,'asset',"Energy and utility networks at district scale, such as district heating or the local power grid."],
+ ['df','District Facility','FC',190,670,119,53,'asset',"The district as a physical environment — the scale of the district digital twin."],
+ ['th','Transportation|Hub','FC',334,670,119,53,'asset',"Places where transport modes meet, such as stations or charging hubs."],
+ ['ch','Community|Hub','FC',478,670,119,53,'asset',"Shared community buildings and spaces — natural venues for participatory activities."],
+ ['nn','Neigbourhood|Network','DN',46,732,132,34,'asset',"Utility networks at neighbourhood scale."],
+ ['nf','Neigbourhood|Facility','FC',190,729,119,54,'asset',"Buildings and public space grouped at neighbourhood scale — the scale of the neighbourhood digital twin."],
+ ['tm','Transport|Modes','EQ',334,730,119,35,'asset',"Vehicles and mobility equipment (buses, shared bikes, EV chargers) served by the transportation hub."],
+ ['bn','Building|Network','DN',46,791,132,36,'asset',"Supply networks inside a building, such as heating and electrical installations."],
+ ['bf','Building|Facility','FC',190,789,119,54,'asset',"The individual buildings to be renovated — the scale of the building digital twin."],
+ ['fs','Facility Sensors|and Meters','DV',334,789,119,38,'asset',"Sensors, smart meters and gateways installed in facilities; the physical source of the sensor data."],
+ ['fu','Facility User','SH',849,682,119,54,'pilot',"People who live in, work in or visit the facilities — residents, tenants, users of public buildings."],
+ ['con','Contructors','BA',994,682,119,54,'pilot',"Construction firms that carry out renovation works. (The rev2 label reads “Contructors”; see the suggestions below.)"],
+ ['bo','Business|Owners','BA',1126,682,119,54,'pilot',"Owners of the buildings or businesses affected by renovation."],
+ ['do','Data Owners','BA',1258,682,119,54,'pilot',"Organisations that own the datasets the platform uses, and decide who may access them."],
+ ['mg','Marginalised|Groups','SH',730,766,119,54,'pilot',"Groups at risk of being left out — low-income households, older people, migrants, people with disabilities. Inclusive participation is a core aim."],
+ ['pa','Public|Authorities','SH',861,766,119,54,'pilot',"Municipalities and agencies who plan, permit and fund renovation."],
+ ['aup','Architects &|Urban Planners','BA',994,766,119,54,'pilot',"Professionals who design renovation scenarios with the platform's tools."],
+ ['emp','Energy &|Mobility|Providers','BA',1126,766,119,54,'pilot',"Utilities and mobility operators whose networks and services are affected by renovation."],
+ ['sr','Stakeholder|requirements','RQ',1258,766,119,54,'pilot',"What stakeholders need from the platform. In a refined model these would trace to the services that satisfy them."]
+].map(a=>({id:a[0],lbl:a[1],n:a[1].replace(/\|/g,' ').replace(/ - /,' – '),t:a[2],x:a[3],y:a[4],w:a[5],h:a[6],g:a[7],p:a[8]}));
+const EL=Object.fromEntries(E.map(e=>[e.id,e]));
+const GR=Object.fromEntries(G.map(g=>[g.id,g]));
+EL.raw.n='Pilot specific raw files';
+
+const A='association',AG='aggregation';
+const R=[
+ ['ms','so'],['so','na'],['na','pc'],['pc','mm'],['ds','ed'],['ed','ac'],['ac','au'],['au','an'],['st','db'],['db','cb'],['dc','ps'],['ps','crud'],['crud','mon'],['ms','ds'],['ds','st'],['st','dc'],['dc','cb'],
+ ['sen','ifc'],
+ ['da','sim',AG],['da','mod',AG],['da','fb',AG],['da','eng',AG],['da','lp',AG],
+ ['kpi','dash'],['dash','imm'],['dash','scen'],['dash','dms'],['dash','int'],
+ ['dn','nn'],['nn','bn'],['dn','df'],['nn','nf'],['bn','bf'],['df','nf'],['nf','bf'],['df','th'],['th','ch'],['th','tm'],['df','fs'],['nf','fs'],['bf','fs'],['ch','fs'],
+ ['g:dml','g:op',A,[705,250,753,250]],['g:dml','g:data',A,[298,285,298,312]],['g:dml','plat',A,[580,285,580,467]],['g:data','plat',A,[454,491,514,491]],
+ ['g:data','g:asset',A,[298,610,298,634]],['plat','g:op',A,[645,467,753,429]],['plat','g:pres',A,[645,491,910,491]],['plat','g:pilot',A,[645,514,718,648]],
+ ['plat','g:asset',A,[562,514,562,634]],['g:op','g:pres',A,[1150,429,1150,455]],['g:pres','g:pilot',A,[1150,610,1150,648]],['g:asset','g:pilot',A,[610,748,718,748]]
+].map((r,i)=>({i,a:r[0],b:r[1],k:r[2]||A,pts:r[3]}));
+
+const node=k=>k.startsWith('g:')?{...GR[k.slice(2)],grp:1}:EL[k];
+const nameOf=k=>node(k).n;
+const ns='http://www.w3.org/2000/svg';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dg=document.getElementById('dg');
+const icon=(t,s=16)=>`<svg viewBox="0 0 16 16" width="${s}" height="${s}" aria-hidden="true"><use href="#i-${t}"/></svg>`;
+
+/* shapes */
+function shape(e){
+ const {x,y,w,h,t}=e,L=TYPES[t].L;
+ if(L==='mot'){const c=9;return `<polygon class="sh" points="${x+c},${y} ${x+w-c},${y} ${x+w},${y+c} ${x+w},${y+h-c} ${x+w-c},${y+h} ${x+c},${y+h} ${x},${y+h-c} ${x},${y+c}"/>`}
+ const rx=['AS','AF','AI'].includes(t)?9:0;
+ return `<rect class="sh" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
+}
+function label(e){
+ const lines=e.lbl.split('|'),cx=e.x+(e.w-16)/2,lh=15.5;
+ return `<text text-anchor="middle" font-size="14.5" font-weight="500">${lines.map((l,i)=>`<tspan x="${cx}" y="${e.y+16+i*lh}">${esc(l)}</tspan>`).join('')}</text>`;
+}
+document.getElementById('gGroups').innerHTML=G.map(g=>`<g class="grp ${g.c}" data-g="${g.id}"><rect class="gb" x="${g.x}" y="${g.y+18}" width="${g.w}" height="${g.h-18}"/><rect class="gt" x="${g.x}" y="${g.y}" width="${g.tw}" height="18" tabindex="0" role="button" aria-label="Group: ${esc(g.n)}"/><text x="${g.x+5}" y="${g.y+14}" font-size="13.5" font-weight="600">${esc(g.n)}</text></g>`).join('');
+document.getElementById('gEls').innerHTML=E.map(e=>`<g class="el ${TYPES[e.t].L}" data-id="${e.id}" tabindex="0" role="button" aria-label="${esc(e.n)}, ${TYPES[e.t].n}">${shape(e)}<use href="#i-${e.t}" x="${e.x+e.w-20}" y="${e.y+4}" width="16" height="16"/>${label(e)}</g>`).join('');
+
+/* edges */
+function clip(b,dx,dy){const tx=dx?(b.w/2)/Math.abs(dx):1e9,ty=dy?(b.h/2)/Math.abs(dy):1e9;return Math.min(tx,ty)}
+function ends(a,b){
+ const ox0=Math.max(a.x,b.x),ox1=Math.min(a.x+a.w,b.x+b.w),oy0=Math.max(a.y,b.y),oy1=Math.min(a.y+a.h,b.y+b.h);
+ if(ox1-ox0>8){const x=(ox0+ox1)/2;return a.y<b.y?[x,a.y+a.h,x,b.y]:[x,a.y,x,b.y+b.h]}
+ if(oy1-oy0>8){const y=(oy0+oy1)/2;return a.x<b.x?[a.x+a.w,y,b.x,y]:[a.x,y,b.x+b.w,y]}
+ const ac=[a.x+a.w/2,a.y+a.h/2],bc=[b.x+b.w/2,b.y+b.h/2],dx=bc[0]-ac[0],dy=bc[1]-ac[1],ta=clip(a,dx,dy),tb=clip(b,-dx,-dy);
+ return [ac[0]+dx*ta,ac[1]+dy*ta,bc[0]-dx*tb,bc[1]-dy*tb];
+}
+document.getElementById('gEdges').innerHTML=R.map(r=>{
+ const p=r.pts||ends(EL[r.a],EL[r.b]);r.p=p;
+ let dia='';
+ if(r.k===AG){const ang=Math.atan2(p[3]-p[1],p[2]-p[0]),L=11,W=5.5,c=Math.cos(ang),s=Math.sin(ang),x=p[0],y=p[1];
+  const pt=(u,v)=>`${(x+u*c-v*s).toFixed(1)},${(y+u*s+v*c).toFixed(1)}`;
+  dia=`<polygon class="dia" points="${pt(0,0)} ${pt(L,-W)} ${pt(2*L,0)} ${pt(L,W)}"/>`}
+ return `<g class="ed" data-r="${r.i}"><line x1="${p[0]}" y1="${p[1]}" x2="${p[2]}" y2="${p[3]}"/>${dia}<line class="hit" x1="${p[0]}" y1="${p[1]}" x2="${p[2]}" y2="${p[3]}"><title>${esc(relText(r))}</title></line></g>`;
+}).join('');
+function relText(r){return r.k===AG?`${nameOf(r.a)} aggregates ${nameOf(r.b)}`:`${nameOf(r.a)} is associated with ${nameOf(r.b)}`}
+
+document.getElementById('tbCount').textContent=`${E.length} elements · ${G.length} groups · ${R.length} relationships`;
+
+/* state */
+const ib=document.getElementById('ib'),insp=document.getElementById('insp'),ihT=document.getElementById('ihTitle');
+let sel=null,tour=-1,activeL=new Set(LAYERS.map(l=>l[0]));
+const nbrs=k=>R.filter(r=>r.a===k||r.b===k);
+const memberIds=g=>E.filter(e=>e.g===g).map(e=>e.id);
+
+function clearMarks(){dg.classList.remove('focus');dg.querySelectorAll('.on,.sel,.hit').forEach(n=>n.classList.remove('on','sel','hit'))}
+function mark(ids,edges){dg.classList.add('focus');ids.forEach(id=>dg.querySelector(`.el[data-id="${id}"]`)?.classList.add('on'));edges.forEach(r=>dg.querySelector(`.ed[data-r="${r.i}"]`)?.classList.add('on'))}
+function linkBtn(k,rel){const n=node(k);return `<button type="button" data-go="${k}"><em>${rel}</em>${esc(n.n)}</button>`}
+function relList(k){
+ const rs=nbrs(k);if(!rs.length)return '<p class="mute small">No relationships drawn.</p>';
+ return `<div class="links">${rs.map(r=>{const o=r.a===k?r.b:r.a;const rel=r.k===AG?(r.a===k?'aggregates':'part of'):'associated';return linkBtn(o,rel)}).join('')}</div>`;
+}
+function tag(t){const T=TYPES[t];return `<span class="tag ${T.L}">${icon(t)}${T.n}</span>`}
+
+function showEl(id){
+ const e=EL[id],T=TYPES[e.t];sel=id;clearMarks();
+ const rs=nbrs(id);mark([id,...rs.flatMap(r=>[r.a,r.b]).filter(k=>!k.startsWith('g:'))],rs);
+ dg.querySelector(`.el[data-id="${id}"]`).classList.add('sel');
+ rs.forEach(r=>[r.a,r.b].filter(k=>k.startsWith('g:')).forEach(k=>memberIds(k.slice(2)).forEach(m=>dg.querySelector(`.el[data-id="${m}"]`).classList.add('on'))));
+ ihT.textContent=e.n;
+ ib.innerHTML=`${tour>=0?tourBar():''}${tag(e.t)}<h3>${esc(e.n)}</h3>
+  <div class="kv">Role in BLUEPRINT</div><p>${esc(e.p)}</p>
+  <div class="kv">ArchiMate notation · ${T.ly} layer, ${T.asp.toLowerCase()}</div><p class="def">${esc(T.d)}</p>
+  <div class="kv">Group</div>${e.g?`<div class="links">${linkBtn('g:'+e.g,'in')}</div>`:'<p class="small mute">Not inside a group — it sits at the centre and links all six.</p>'}
+  <div class="kv">Relationships (${rs.length})</div>${relList(id)}`;
+ setHash('el-'+id);openSheet();
+}
+function showGroup(gid){
+ const g=GR[gid];sel='g:'+gid;clearMarks();
+ const rs=nbrs('g:'+gid),ms=memberIds(gid);
+ mark([...ms,...rs.map(r=>r.a===sel?r.b:r.a).filter(k=>!k.startsWith('g:'))],[...rs,...R.filter(r=>ms.includes(r.a)&&ms.includes(r.b))]);
+ dg.querySelector(`.grp[data-g="${gid}"]`).classList.add('sel');
+ const types=[...new Set(ms.map(m=>EL[m].t))];
+ ihT.textContent=g.n;
+ ib.innerHTML=`${tour>=0?tourBar():''}${tag('GRP')}<h3>${esc(g.n)}</h3><p>${esc(g.p)}</p>
+  <div class="kv">Element types inside</div><div class="links" style="gap:6px">${types.map(t=>tag(t)).join('')}</div>
+  <div class="kv">Elements (${ms.length})</div><div class="links">${ms.map(m=>linkBtn(m,'')).join('')}</div>
+  <div class="kv">Linked groups and elements</div>${relList('g:'+gid)}`;
+ setHash('grp-'+gid);openSheet();
+}
+function showRel(i){
+ const r=R[i];sel='r'+i;clearMarks();
+ mark([r.a,r.b].filter(k=>!k.startsWith('g:')),[r]);
+ ihT.textContent='Relationship';
+ const d=r.k===AG?REL[1]:REL[0];
+ ib.innerHTML=`${tour>=0?tourBar():''}<span class="tag">${d.n}</span><h3>${esc(relText(r))}</h3>
+  <p class="def">${esc(d.d)}</p>${r.k===A?'<p class="small mute">Association is the most general link in ArchiMate: it records that two things are related without saying how. See the suggestions for rev3 below for more specific options.</p>':''}
+  <div class="kv">Ends</div><div class="links">${linkBtn(r.a,'from')}${linkBtn(r.b,'to')}</div>`;
+ openSheet();
+}
+function home(){
+ sel=null;clearMarks();applyFilter();ihT.textContent='Inspector';setHash('');
+ ib.innerHTML=`<h3 style="margin-top:0">Start here</h3>
+ <p>This view shows how the BLUEPRINT platform is put together, from the buildings and networks in the pilots up to the dashboard people use.</p>
+ <p class="small"><b>Click</b> any box for its purpose and ArchiMate meaning, a frame's tab for the group, or a line for the relationship. Use the chips above to show one ArchiMate layer at a time.</p>
+ <div class="legend">${LAYERS.map(l=>`<span><i style="background:var(${l[2]})"></i>${l[1]} layer</span>`).join('')}</div>
+ <button class="btn" type="button" data-tour="0">Take the 7-step tour</button>`;
+}
+function setHash(h){try{history.replaceState(null,'',h?'#'+h:location.pathname+location.search)}catch(_){}}
+function openSheet(){insp.classList.add('open');document.getElementById('sheetBtn').textContent='Hide'}
+
+/* tour */
+const TOUR=[
+ {k:'plat',t:'The platform at the centre',x:'BLUEPRINT is drawn as one Product that connects six groups. Read the diagram as a stack: physical assets produce data, data is managed, tools operate on it, a dashboard presents it, and pilot operators use it.'},
+ {k:'g:asset',t:'The physical world',x:'Bottom left: the buildings, neighbourhoods and districts being renovated, with their networks, mobility and sensors. Green means Technology/Physical layer.'},
+ {k:'g:data',t:'The data',x:'Everything captured about those assets, plus surveys, policies and third-party data. All are passive Data Objects: they are used, they do not act.'},
+ {k:'g:dml',t:'Managing the data',x:'Four Application Services — management, security, storage, collection — each carried out by a row of Application Functions.'},
+ {k:'g:op',t:'Turning data into insight',x:'Simulation, modelling, feedback, engagement and legal assessment are aggregated into one Data Analytics capability.'},
+ {k:'g:pres',t:'What users see',x:'A user-specific dashboard (an Application Interface) opens four interaction modes and tracks KPI goals, a Motivation element.'},
+ {k:'g:pilot',t:'Who it is for',x:'Actors who use the platform, stakeholders whose interests it must serve — including marginalised groups — and the requirements they raise. This closes the loop back to the platform.'}
+];
+function tourBar(){const s=TOUR[tour];return `<div class="step">Tour · step ${tour+1} of ${TOUR.length}</div><h3 style="font-size:19px;margin:4px 0 6px">${esc(s.t)}</h3><p>${esc(s.x)}</p>
+ <div class="tourNav"><button class="btn ghost" type="button" data-tour="${tour-1}" ${tour?'':'disabled'}>Back</button><button class="btn" type="button" data-tour="${tour+1<TOUR.length?tour+1:-1}">${tour+1<TOUR.length?'Next':'Finish'}</button><button class="btn ghost" type="button" data-tour="-1">End tour</button></div><hr style="border:0;border-top:1px solid var(--rule);margin:16px 0">`}
+function goTour(n){tour=n;if(n<0){home();return}const k=TOUR[n].k;k.startsWith('g:')?showGroup(k.slice(2)):showEl(k)}
+function go(k){k.startsWith('g:')?showGroup(k.slice(2)):showEl(k)}
+
+/* filters & search */
+document.getElementById('chips').innerHTML=LAYERS.map(l=>`<button type="button" class="chip" data-l="${l[0]}" aria-pressed="true"><i style="background:var(${l[2]})"></i>${l[1]}</button>`).join(' ');
+function applyFilter(){
+ const q=document.getElementById('q').value.trim().toLowerCase();
+ E.forEach(e=>{const n=dg.querySelector(`.el[data-id="${e.id}"]`);const okL=activeL.has(TYPES[e.t].L),okQ=!q||e.n.toLowerCase().includes(q)||TYPES[e.t].n.toLowerCase().includes(q);n.classList.toggle('dim',!(okL&&okQ));n.classList.toggle('hit',!!q&&okL&&okQ)});
+ const filtered=q||activeL.size<4;dg.querySelectorAll('.ed').forEach(n=>n.classList.toggle('dim',filtered));
+}
+document.getElementById('chips').addEventListener('click',ev=>{const b=ev.target.closest('.chip');if(!b)return;const L=b.dataset.l;
+ if(activeL.size===4){activeL=new Set([L])}else if(activeL.has(L)&&activeL.size===1){activeL=new Set(LAYERS.map(l=>l[0]))}else{activeL.has(L)?activeL.delete(L):activeL.add(L)}
+ document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',activeL.has(c.dataset.l)));applyFilter()});
+const qi=document.getElementById('q');
+qi.addEventListener('input',()=>{if(sel)clearMarks();applyFilter()});
+qi.addEventListener('keydown',ev=>{if(ev.key==='Enter'){const q=qi.value.trim().toLowerCase();const m=E.find(e=>e.n.toLowerCase().includes(q));if(m){qi.value='';applyFilter();showEl(m.id)}}});
+
+/* diagram events */
+dg.addEventListener('click',ev=>{
+ const el=ev.target.closest('.el'),gt=ev.target.closest('.gt'),ed=ev.target.closest('.ed');
+ if(el)showEl(el.dataset.id);else if(gt)showGroup(gt.parentNode.dataset.g);else if(ed)showRel(+ed.dataset.r);else{tour=-1;home()}
+});
+dg.addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const el=ev.target.closest('.el'),gt=ev.target.closest('.gt');if(el||gt){ev.preventDefault();el?showEl(el.dataset.id):showGroup(gt.parentNode.dataset.g)}});
+dg.addEventListener('mouseover',ev=>{if(sel)return;const el=ev.target.closest('.el');if(!el)return;const id=el.dataset.id,rs=nbrs(id);mark([id,...rs.flatMap(r=>[r.a,r.b])],rs)});
+dg.addEventListener('mouseout',ev=>{if(sel)return;if(ev.target.closest('.el'))clearMarks()});
+document.addEventListener('click',ev=>{
+ const g=ev.target.closest('[data-go]');if(g){go(g.dataset.go);return}
+ const t=ev.target.closest('[data-tour]');if(t){goTour(+t.dataset.tour);return}
+ const f=ev.target.closest('[data-type]');if(f){filterType(f.dataset.type);return}
+});
+document.getElementById('tourBtn').addEventListener('click',()=>goTour(0));
+document.getElementById('sheetBtn').addEventListener('click',()=>{const o=insp.classList.toggle('open');document.getElementById('sheetBtn').textContent=o?'Hide':'Show'});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){tour=-1;home()}});
+
+/* zoom */
+let z=1;const setZ=v=>{z=Math.min(3,Math.max(1,v));dg.style.width=(z*100)+'%'};
+document.getElementById('zIn').onclick=()=>setZ(z+.35);document.getElementById('zOut').onclick=()=>setZ(z-.35);document.getElementById('zFit').onclick=()=>setZ(1);
+
+function filterType(t){
+ tour=-1;sel='t'+t;clearMarks();const ids=E.filter(e=>e.t===t).map(e=>e.id);mark(ids,[]);
+ const T=TYPES[t];ihT.textContent=T.n;
+ ib.innerHTML=`${tag(t)}<h3>${T.n}</h3><p class="def">${esc(T.d)}</p><div class="kv">${T.ly} layer · ${T.asp.toLowerCase()}</div><div class="kv">Used ${ids.length} times in BLUEPRINT</div><div class="links">${ids.map(i=>linkBtn(i,'')).join('')}</div>`;
+ openSheet();document.getElementById('canvas').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
+
+/* framework grid */
+const cnt=t=>E.filter(e=>e.t===t).length;
+const FW=[['Business','bus',['PR'],[],['BA']],['Application','app',['DO'],['AS','AF','AI'],['AIF']],['Technology','tec',[],[],['DV']],['Physical','tec',[],[],['FC','EQ','DN']],['Strategy · Implementation','',[],[],[]]];
+const cellHtml=(L,ts,empty)=>ts.length?ts.map(t=>`<div class="cell ${L} used" data-type="${t}" role="button" tabindex="0"><b>${TYPES[t].n}</b>${cnt(t)} in rev2</div>`).join(''):`<div class="cell">${empty}</div>`;
+document.getElementById('fw').innerHTML=`<div></div><div class="hd">Passive structure<br><span class="small">what is acted on</span></div><div class="hd">Behaviour<br><span class="small">what is done</span></div><div class="hd">Active structure<br><span class="small">who or what acts</span></div><div class="hd motc">Motivation<br><span class="small">why</span></div>`+
+ FW.map((r,i)=>`<div class="ly">${r[0]}</div><div style="display:grid;gap:4px">${cellHtml(r[1],r[2],'not used')}</div><div style="display:grid;gap:4px">${cellHtml(r[1],r[3],'not used')}</div><div style="display:grid;gap:4px">${cellHtml(r[1],r[4],'not used')}</div>${i===0?`<div class="motcol" style="display:grid;gap:4px;align-content:start">${cellHtml('mot',['SH','GL','RQ'],'')}</div>`:''}`).join('');
+document.getElementById('fw').addEventListener('keydown',ev=>{const c=ev.target.closest('[data-type]');if(c&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();filterType(c.dataset.type)}});
+
+/* type table */
+const order=['PR','BA','AS','AF','AI','AIF','DO','DV','FC','EQ','DN','SH','GL','RQ','GRP'];
+document.getElementById('typeRows').innerHTML=order.map(t=>{const T=TYPES[t];const used=t==='GRP'?G.map(g=>`<button type="button" data-go="g:${g.id}">${esc(g.n)}</button>`):E.filter(e=>e.t===t).map(e=>`<button type="button" data-go="${e.id}">${esc(e.n)}</button>`);
+ return `<tr><td class="ic">${icon(t,26)}</td><td><b>${T.n}</b></td><td>${T.ly} · ${T.asp.toLowerCase()}</td><td>${esc(T.d)}</td><td><div class="nm">${used.join('')}</div></td></tr>`}).join('');
+
+/* relationships */
+const REL=[
+ {n:'Association',used:1,s:'<path d="M2 11h88" stroke="currentColor" stroke-width="1.5"/>',d:'An unspecified link between two elements, or one that no other relationship covers. It says “these are related” but not how.'},
+ {n:'Aggregation',used:1,s:'<path d="M24 11h66" stroke="currentColor" stroke-width="1.5"/><path d="M2 11l11-6 11 6-11 6Z" fill="none" stroke="currentColor" stroke-width="1.5"/>',d:'One element combines others as parts; the parts can also exist on their own or belong to other wholes. The hollow diamond sits at the whole.'},
+ {n:'Composition',s:'<path d="M24 11h66" stroke="currentColor" stroke-width="1.5"/><path d="M2 11l11-6 11 6-11 6Z" fill="currentColor"/>',d:'A stronger whole–part link: the parts cannot exist without the whole.'},
+ {n:'Assignment',s:'<circle cx="5" cy="11" r="3" fill="currentColor"/><path d="M5 11h82" stroke="currentColor" stroke-width="1.5"/><path d="M80 6l9 5-9 5Z" fill="currentColor"/>',d:'Allocates responsibility or execution: an actor performs a process, a component performs a function.'},
+ {n:'Realisation',s:'<path d="M2 11h76" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3"/><path d="M78 5l11 6-11 6Z" fill="var(--sheet)" stroke="currentColor" stroke-width="1.5"/>',d:'Something concrete brings about something more abstract: functions realise a service, a service realises a requirement.'},
+ {n:'Serving',s:'<path d="M2 11h86M80 5l8 6-8 6" fill="none" stroke="currentColor" stroke-width="1.5"/>',d:'One element provides its functionality to another: a service serves a user, an interface serves an actor.'},
+ {n:'Access',s:'<path d="M2 11h82" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 3"/><path d="M82 7l6 4-6 4" fill="none" stroke="currentColor" stroke-width="1.5"/>',d:'Behaviour reads or writes passive data — for example a function writing a Data Object.'},
+ {n:'Influence',s:'<path d="M2 11h80" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 3"/><path d="M80 5l8 6-8 6" fill="none" stroke="currentColor" stroke-width="1.5"/>',d:'A motivation element affects another, positively or negatively — a requirement supporting a goal.'},
+ {n:'Flow · Triggering',s:'<path d="M2 11h80" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 2"/><path d="M80 6l9 5-9 5Z" fill="currentColor"/>',d:'Flow transfers something (data, energy) between behaviours; triggering shows one behaviour causing the next.'},
+ {n:'Specialisation',s:'<path d="M2 11h76" stroke="currentColor" stroke-width="1.5"/><path d="M78 5l11 6-11 6Z" fill="var(--sheet)" stroke="currentColor" stroke-width="1.5"/>',d:'One element is a particular kind of another.'}
+];
+const nA=R.filter(r=>r.k===A).length,nG=R.filter(r=>r.k===AG).length;
+document.getElementById('rels').innerHTML=REL.map((r,i)=>`<div class="rel ${r.used?'used':''}"><svg viewBox="0 0 92 22" aria-hidden="true">${r.s}</svg><h3>${r.n}${i===0?` · ${nA} in rev2`:i===1?` · ${nG} in rev2`:''}</h3>${esc(r.d)}</div>`).join('');
+
+/* review notes */
+const NOTES=[
+ ['Make the links say how things relate.',`${nA} of ${R.length} relationships are associations. Typical refinements: functions realise their service (e.g. Encrypt / Decrypt → Data Security Service); data-management services serve the operation tools; tools access data objects; the dashboard serves the actors; Facility Sensors and Meters realise or flow into the Sensor Data file.`],
+ ['Show which software does the work.','There are no Application Components, so the view does not say which system performs the functions. Adding components (for example the context broker, the digital-twin engines, the dashboard front end) and assigning functions to them would help work packages see what they build.'],
+ ['Check the interaction type in the Presentation group.','An Application Interaction is behaviour shared by two or more components. If the modellers are tools users open from the dashboard, Application Services served through the dashboard interface may fit better.'],
+ ['Trace motivation to design.','KPI Goals and Stakeholder requirements are present but unlinked to the elements that meet them. Realisation and influence links — or a separate Motivation view — would show how each requirement is satisfied.'],
+ ['Use the groupings as a starting point for viewpoints.','The six groups are a good context view. Detailed views per group (Application Cooperation, Physical, Motivation) would keep each picture readable as the model grows.'],
+ ['Tidy labels.','“Contructors” (Constructors or Contractors?), “Neigbourhood” twice, and “Asset layer” capitalised differently from the other groups.']
+];
+document.getElementById('notes').innerHTML=NOTES.map(n=>`<li><b>${esc(n[0])}</b>${esc(n[1])}</li>`).join('');
+
+/* hash */
+function fromHash(){const h=location.hash.slice(1);if(h.startsWith('el-')&&EL[h.slice(3)])showEl(h.slice(3));else if(h.startsWith('grp-')&&GR[h.slice(4)])showGroup(h.slice(4));else home()}
+window.addEventListener('hashchange',fromHash);
+fromHash();insp.classList.remove('open');
+}
+</script>
+</body>
+</html>
